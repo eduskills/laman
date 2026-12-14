@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>CCD API Test</title>
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        button { padding: 10px 20px; margin: 10px 5px; }
+        #results { margin-top: 20px; }
+        .test-result { padding: 10px; margin: 5px 0; border: 1px solid #ccc; }
+        .success { background-color: #d4edda; border-color: #c3e6cb; }
+        .error { background-color: #f8d7da; border-color: #f5c6cb; }
+        .info { background-color: #d1ecf1; border-color: #bee5eb; }
+        input, select { padding: 5px; margin: 5px; width: 100px; }
+        .section { margin: 20px 0; padding: 15px; border: 1px solid #eee; }
+        .api-config { background-color: #f8f9fa; padding: 15px; margin: 20px 0; border: 1px solid #dee2e6; }
+        .param-group { margin: 10px 0; }
+        label { display: inline-block; width: 180px; }
+    </style>
+</head>
+<body>
+    <h1>CCD API Test</h1>
+    
+    <div class="api-config">
+        <h2>API Configuration</h2>
+        <label>API Base URL: <input type="text" id="apiBaseUrl" value="http://localhost:9095" style="width: 200px;"></label>
+        <button id="updateBaseUrl">Update Base URL</button>
+    </div>
+    
+    <div class="section">
+        <h2>Device Discovery</h2>
+        <button id="loadDevices">Load Devices</button>
+        <button id="getCCDs">Get CCD Devices</button>
+        <div class="param-group">
+            <label>Select CCD Device:</label>
+            <select id="ccdDeviceList"></select>
+        </div>
+    </div>
+    
+    <div class="section">
+        <h2>Device Connection</h2>
+        <button id="connectCCD">Connect CCD</button>
+        <button id="disconnectCCD">Disconnect CCD</button>
+        <div class="param-group">
+            <label>Simulation Mode:</label>
+            <input type="checkbox" id="simulationMode" checked>
+        </div>
+    </div>
+    
+    <div class="section">
+        <h2>Device Initialization</h2>
+        <button id="initCCD">Initialize CCD</button>
+    </div>
+    
+    <div class="section">
+        <h2>CCD Parameter Settings</h2>
+        <div class="param-group">
+            <label>Integration Time (ms):</label>
+            <input type="number" id="integrationTime" value="100" min="1">
+        </div>
+        <div class="param-group">
+            <label>Gain Token:</label>
+            <input type="number" id="gainToken" value="-1">
+        </div>
+        <div class="param-group">
+            <label>ADC Token:</label>
+            <input type="number" id="adcToken" value="-1">
+        </div>
+        <div class="param-group">
+            <label>X Start:</label>
+            <input type="number" id="xStart" value="1" min="1">
+        </div>
+        <div class="param-group">
+            <label>X End:</label>
+            <input type="number" id="xEnd" value="1024" min="1">
+        </div>
+        <div class="param-group">
+            <label>Y Start:</label>
+            <input type="number" id="yStart" value="1" min="1">
+        </div>
+        <div class="param-group">
+            <label>Y End:</label>
+            <input type="number" id="yEnd" value="1" min="1">
+        </div>
+        <div class="param-group">
+            <label>X Bin:</label>
+            <input type="number" id="xBin" value="1" min="1">
+        </div>
+        <div class="param-group">
+            <label>Y Bin:</label>
+            <input type="number" id="yBin" value="1" min="1">
+        </div>
+        <button id="setCCDParameters">Set CCD Parameters</button>
+    </div>
+    
+    <div class="section">
+        <h2>Measurement</h2>
+        <div class="param-group">
+            <label>Open Shutter:</label>
+            <input type="checkbox" id="openShutter" checked>
+        </div>
+        <button id="startMeasurement">Start Measurement</button>
+        <button id="getResult">Get Result</button>
+    </div>
+    
+    <div class="section">
+        <h2>Status and Parameters</h2>
+        <button id="getStatus">Get Status</button>
+        <button id="getParameters">Get Parameters</button>
+    </div>
+    
+    <div class="section">
+        <h2>Auto Test</h2>
+        <button id="startAutoTest">Start Auto Test</button>
+        <button id="stopAutoTest">Stop Auto Test</button>
+        <div class="param-group">
+            <label>Test Interval (ms):</label>
+            <input type="number" id="testInterval" value="60000" min="1000">
+        </div>
+    </div>
+    
+    <div class="section">
+        <h2>Test Controls</h2>
+        <button id="clearResults">Clear Results</button>
+    </div>
+    
+    <div id="results"></div>
+
+    <script>
+        let testCount = 0;
+        let autoTestInterval = null;
+        let baseUrl = "http://localhost:9095";
+        
+        // Configure jQuery to handle CORS
+        $.ajaxSetup({
+            xhrFields: {
+                withCredentials: false
+            },
+            crossDomain: true,
+            beforeSend: function(xhr) {
+                xhr.setRequestHeader("Access-Control-Allow-Origin", "*");
+            }
+        });
+        
+        function addResult(message, type) {
+            testCount++;
+            const resultDiv = $('<div>').addClass('test-result').addClass(type);
+            resultDiv.text(`Test ${testCount}: ${message}`);
+            $('#results').prepend(resultDiv);
+        }
+        
+        function updateBaseUrl() {
+            baseUrl = $('#apiBaseUrl').val();
+            addResult(`Base URL updated to: ${baseUrl}`, 'info');
+        }
+        
+        // Generate filename with current date/time
+        function generateFileName() {
+            const now = new Date();
+            const month = String(now.getMonth() + 1).padStart(2, '0');
+            const day = String(now.getDate()).padStart(2, '0');
+            const hours = String(now.getHours()).padStart(2, '0');
+            const minutes = String(now.getMinutes()).padStart(2, '0');
+            return `AutoTest/test_measurement${month}${day}${hours}${minutes}.txt`;
+        }
+        
+        // CCD API method wrappers with correct parameters
+        function loadDevices() {
+            addResult('Loading devices...', 'info');
+            $.ajax({
+                url: baseUrl + '/api/devices/load',
+                method: 'GET',
+                success: function(data) {
+                    addResult('Devices loaded successfully - ' + JSON.stringify(data), 'success');
+                },
+                error: function(xhr, status, error) {
+                    // Handle CORS errors specifically
+                    if (xhr.status === 0) {
+                        addResult('CORS error or server not accessible - ' + error, 'error');
+                    } else {
+                        addResult('Loading devices failed - ' + error, 'error');
+                    }
+                }
+            });
+        }
+        
+        function getCCDs() {
+            addResult('Getting CCD devices...', 'info');
+            $.ajax({
+                url: baseUrl + '/api/devices/ccds',
+                method: 'GET',
+                success: function(data) {
+                    addResult('CCD devices retrieved successfully', 'success');
+                    // Populate the CCD device dropdown
+                    $('#ccdDeviceList').empty();
+                    if (data && data.length > 0) {
+                        data.forEach(function(device) {
+                            $('#ccdDeviceList').append(`<option value="${device.Id}">${device.Name}</option>`);
+                        });
+                    } else {
+                        $('#ccdDeviceList').append('<option value="">No devices found</option>');
+                    }
+                },
+                error: function(xhr, status, error) {
+                    // Handle CORS errors specifically
+                    if (xhr.status === 0) {
+                        addResult('CORS error or server not accessible - ' + error, 'error');
+                    } else {
+                        addResult('Getting CCD devices failed - ' + error, 'error');
+                    }
+                }
+            });
+        }
+        
+        function connectCCD() {
+            const deviceId = $('#ccdDeviceList').val();
+            const simulationMode = $('#simulationMode').is(':checked');
+            
+            if (!deviceId) {
+                addResult('Please select a CCD device first', 'error');
+                return;
+            }
+            
+            addResult(`Connecting to CCD device: ${deviceId}`, 'info');
+            $.ajax({
+                url: baseUrl + '/api/ccd/connect',
+                method: 'GET',
+                data: {
+                    deviceId: deviceId,
+                    simulationMode: simulationMode
+                },
+                success: function(data) {
+                    addResult('CCD device connected successfully - ' + JSON.stringify(data), 'success');
+                },
+                error: function(xhr, status, error) {
+                    // Handle CORS errors specifically
+                    if (xhr.status === 0) {
+                        addResult('CORS error or server not accessible - ' + error, 'error');
+                    } else {
+                        addResult('CCD device connection failed - ' + error, 'error');
+                    }
+                }
+            });
+        }
+        
+        function disconnectCCD() {
+            addResult('Disconnecting CCD device...', 'info');
+            $.ajax({
+                url: baseUrl + '/api/ccd/disconnect',
+                method: 'GET',
+                success: function(data) {
+                    addResult('CCD device disconnected successfully - ' + JSON.stringify(data), 'success');
+                },
+                error: function(xhr, status, error) {
+                    // Handle CORS errors specifically
+                    if (xhr.status === 0) {
+                        addResult('CORS error or server not accessible - ' + error, 'error');
+                    } else {
+                        addResult('CCD device disconnection failed - ' + error, 'error');
+                    }
+                }
+            });
+        }
+        
+        function initCCD() {
+            addResult('Initializing CCD device...', 'info');
+            $.ajax({
+                url: baseUrl + '/api/ccd/initialize',
+                method: 'GET',
+                success: function(data) {
+                    addResult('CCD device initialized successfully - ' + JSON.stringify(data), 'success');
+                },
+                error: function(xhr, status, error) {
+                    // Handle CORS errors specifically
+                    if (xhr.status === 0) {
+                        addResult('CORS error or server not accessible - ' + error, 'error');
+                    } else {
+                        addResult('CCD device initialization failed - ' + error, 'error');
+                    }
+                }
+            });
+        }
+        
+        function setCCDParameters() {
+            const parameters = {
+                IntegrationTime: parseFloat($('#integrationTime').val()),
+                Gain: {
+                    Token: parseInt($('#gainToken').val())
+                },
+                ADC: {
+                    Token: parseInt($('#adcToken').val())
+                },
+                XStart: parseInt($('#xStart').val()),
+                XEnd: parseInt($('#xEnd').val()),
+                YStart: parseInt($('#yStart').val()),
+                YEnd: parseInt($('#yEnd').val()),
+                XBin: parseInt($('#xBin').val()),
+                YBin: parseInt($('#yBin').val())
+            };
+            
+            addResult(`Setting CCD parameters: ${JSON.stringify(parameters)}`, 'info');
+            $.ajax({
+                url: baseUrl + '/api/ccd/parameters',
+                method: 'POST',
+                contentType: 'application/json',
+                data: JSON.stringify(parameters),
+                success: function(data) {
+                    addResult('CCD parameters set successfully - ' + JSON.stringify(data), 'success');
+                },
+                error: function(xhr, status, error) {
+                    // Handle CORS errors specifically
+                    if (xhr.status === 0) {
+                        addResult('CORS error or server not accessible - ' + error, 'error');
+                    } else {
+                        addResult('Setting CCD parameters failed - ' + error, 'error');
+                    }
+                }
+            });
+        }
+        
+        function startMeasurement() {
+            const fileName = generateFileName();
+            const request = {
+                FileName: fileName,
+                OpenShutter: $('#openShutter').is(':checked')
+            };
+            
+            addResult(`Starting measurement with file: ${fileName}`, 'info');
+            $.ajax({
+                url: baseUrl + '/api/ccd/start_measurement',
+                method: 'POST',
+                contentType: 'application/json',
+                data: JSON.stringify(request),
+                success: function(data) {
+                    addResult('Measurement completed successfully - ' + JSON.stringify(data), 'success');
+                },
+                error: function(xhr, status, error) {
+                    // Handle CORS errors specifically
+                    if (xhr.status === 0) {
+                        addResult('CORS error or server not accessible - ' + error, 'error');
+                    } else {
+                        addResult('Measurement failed - ' + error, 'error');
+                    }
+                }
+            });
+        }
+        
+        function getResult() {
+            addResult('Getting measurement result...', 'info');
+            $.ajax({
+                url: baseUrl + '/api/ccd/result',
+                method: 'GET',
+                success: function(data) {
+                    addResult('Result retrieved successfully - Data points: ' + (Array.isArray(data) ? data.length : 'N/A'), 'success');
+                },
+                error: function(xhr, status, error) {
+                    // Handle CORS errors specifically
+                    if (xhr.status === 0) {
+                        addResult('CORS error or server not accessible - ' + error, 'error');
+                    } else {
+                        addResult('Getting result failed - ' + error, 'error');
+                    }
+                }
+            });
+        }
+        
+        function getStatus() {
+            addResult('Getting CCD status...', 'info');
+            $.ajax({
+                url: baseUrl + '/api/ccd/status',
+                method: 'GET',
+                success: function(data) {
+                    addResult('Status retrieved successfully - ' + JSON.stringify(data), 'success');
+                },
+                error: function(xhr, status, error) {
+                    // Handle CORS errors specifically
+                    if (xhr.status === 0) {
+                        addResult('CORS error or server not accessible - ' + error, 'error');
+                    } else {
+                        addResult('Getting status failed - ' + error, 'error');
+                    }
+                }
+            });
+        }
+        
+        function getParameters() {
+            addResult('Getting CCD parameters...', 'info');
+            $.ajax({
+                url: baseUrl + '/api/ccd/parameters',
+                method: 'GET',
+                success: function(data) {
+                    addResult('Parameters retrieved successfully - ' + JSON.stringify(data), 'success');
+                },
+                error: function(xhr, status, error) {
+                    // Handle CORS errors specifically
+                    if (xhr.status === 0) {
+                        addResult('CORS error or server not accessible - ' + error, 'error');
+                    } else {
+                        addResult('Getting parameters failed - ' + error, 'error');
+                    }
+                }
+            });
+        }
+        
+        function runAutoTest() {
+            // Run a sequence of CCD tests
+            loadDevices();
+            setTimeout(() => {
+                getCCDs();
+                setTimeout(() => {
+                    connectCCD();
+                    setTimeout(() => {
+                        initCCD();
+                        setTimeout(() => {
+                            getStatus();
+                            getParameters();
+                            setTimeout(() => {
+                                setCCDParameters();
+                                setTimeout(() => {
+                                    startMeasurement();
+                                    setTimeout(() => {
+                                        getResult();
+                                    }, 1000);
+                                }, 1000);
+                            }, 500);
+                        }, 500);
+                    }, 500);
+                }, 1000);
+            }, 500);
+        }
+        
+        function startAutoTest() {
+            if (autoTestInterval) {
+                addResult('Auto test is already running', 'info');
+                return;
+            }
+            
+            const interval = parseInt($('#testInterval').val());
+            addResult(`Starting auto test with interval ${interval}ms`, 'info');
+            
+            // Run immediately once
+            runAutoTest();
+            
+            // Then run at intervals
+            autoTestInterval = setInterval(runAutoTest, interval);
+        }
+        
+        function stopAutoTest() {
+            if (autoTestInterval) {
+                clearInterval(autoTestInterval);
+                autoTestInterval = null;
+                addResult('Auto test stopped', 'info');
+            } else {
+                addResult('Auto test is not running', 'info');
+            }
+        }
+        
+        // Event handlers
+        $('#updateBaseUrl').click(updateBaseUrl);
+        $('#loadDevices').click(loadDevices);
+        $('#getCCDs').click(getCCDs);
+        $('#connectCCD').click(connectCCD);
+        $('#disconnectCCD').click(disconnectCCD);
+        $('#initCCD').click(initCCD);
+        $('#setCCDParameters').click(setCCDParameters);
+        $('#startMeasurement').click(startMeasurement);
+        $('#getResult').click(getResult);
+        $('#getStatus').click(getStatus);
+        $('#getParameters').click(getParameters);
+        $('#startAutoTest').click(startAutoTest);
+        $('#stopAutoTest').click(stopAutoTest);
+        $('#clearResults').click(function() {
+            $('#results').empty();
+            testCount = 0;
+        });
+        
+        // Initialize with device discovery
+        $(document).ready(function() {
+            loadDevices();
+            setTimeout(() => {
+                getCCDs();
+            }, 1000);
+        });
+    </script>
+</body>
+</html>

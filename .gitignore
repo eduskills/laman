@@ -1,0 +1,6 @@
+.aider*
+/obj
+/bin
+/packages
+/.history
+/.vs

@@ -1,0 +1,82 @@
+# @Author : wujianming
+# @Email : wujianming@ustc-csii.cn
+# @Date : 2026-12-14 09:33:52
+# @Description : 手动编译Windows x86程序并上传完整运行目录。
+name: Build Windows EXE
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Set up NuGet
+        uses: NuGet/setup-nuget@v2
+
+      - name: Restore packages
+        run: nuget restore RamanSpectrometer.Api.sln -NonInteractive
+
+      # 在后续步骤查找editbin，替代项目内写死的本机路径。
+      - name: Build Release x86
+        run: >-
+          msbuild RamanSpectrometer.Api.csproj
+          /m /t:Rebuild
+          /p:Configuration=Release /p:Platform=x86
+          /p:PostBuildEvent=
+          /p:DocumentationFile=bin\x86\Release\RamanSpectrometer.Api.xml
+          /verbosity:minimal
+
+      - name: Apply existing SDK compatibility setting
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $editbin = & $vswhere -latest -products '*' `
+            -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
+            -find 'VC\Tools\MSVC\**\bin\Hostx64\x86\editbin.exe' |
+            Select-Object -First 1
+          if (-not $editbin) {
+            throw 'editbin.exe was not found on the build runner.'
+          }
+          & $editbin /NXCOMPAT:NO 'bin\x86\Release\RamanSpectrometer.Api.exe'
+          if ($LASTEXITCODE -ne 0) {
+            throw "editbin failed with exit code $LASTEXITCODE."
+          }
+
+      - name: Check release files
+        run: |
+          $requiredFiles = @(
+            'RamanSpectrometer.Api.exe',
+            'RamanSpectrometer.Api.exe.config',
+            'RamanSpectrometer.Api.xml',
+            'Interop.JYCCDLib.dll',
+            'Interop.JYCONFIGBROWSERCOMPONENTLib.dll',
+            'Interop.JYMONOLib.dll',
+            'Interop.JYSYSTEMLIBLib.dll'
+          )
+          foreach ($fileName in $requiredFiles) {
+            $filePath = Join-Path 'bin\x86\Release' $fileName
+            if (-not (Test-Path -LiteralPath $filePath -PathType Leaf)) {
+              throw "Required release file is missing: $filePath"
+            }
+          }
+
+      - name: Upload application package
+        uses: actions/upload-artifact@v4
+        with:
+          name: RamanSpectrometer.Api-Release-x86
+          path: bin/x86/Release/
+          if-no-files-found: error
+          retention-days: 14
