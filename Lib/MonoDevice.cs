@@ -1,3 +1,7 @@
+﻿// @Author : wujianming
+// @Email : wujianming@ustc-csii.cn
+// @Date : 2026-12-14 15:26:04
+// @Description : 单色仪设备控制及操作步骤、参数的控制台日志。
 using System;
 using System.Runtime.InteropServices;
 using JYMONOLib;
@@ -33,6 +37,7 @@ namespace RamanSpectrometer.Api.Lib
         /// <exception cref="Exception">初始化失败时抛出异常</exception>
         public void Initialize(string deviceId, bool simulationMode = true)
         {
+            ConsoleLog.Write("单色仪初始化开始", new { deviceId, simulationMode, IsInitialized });
             try
             {
                 if (_mono == null)
@@ -41,22 +46,30 @@ namespace RamanSpectrometer.Api.Lib
                 }
 
                 _mono.Uniqueid = deviceId;
+                ConsoleLog.Write("单色仪Load开始", new { deviceId });
                 _mono.Load();
+                ConsoleLog.Write("单色仪Load完成");
 
                 if (simulationMode)
                 {
+                    ConsoleLog.Write("单色仪SDK Initialize开始", new { Force = false, simulationMode });
                     _mono.Initialize(false, true);
                 }
                 else
                 {
+                    ConsoleLog.Write("单色仪OpenCommunications开始");
                     _mono.OpenCommunications();
+                    ConsoleLog.Write("单色仪OpenCommunications完成");
+                    ConsoleLog.Write("单色仪SDK Initialize开始", new { Force = true, simulationMode });
                     _mono.Initialize(true, false);
                 }
 
                 _isInitialized = true;
+                ConsoleLog.Write("单色仪初始化完成", new { IsInitialized });
             }
             catch (Exception ex)
             {
+                ConsoleLog.Error(ex);
                 throw new Exception($"单色仪初始化失败: {ex.Message}");
             }
         }
@@ -68,9 +81,11 @@ namespace RamanSpectrometer.Api.Lib
         /// <exception cref="InvalidOperationException">单色仪未初始化时抛出异常</exception>
         public void SetWavelength(double wavelength)
         {
+            ConsoleLog.Write("单色仪设置波长开始", new { wavelength, Unit = "nm", IsInitialized });
             if (!_isInitialized) throw new InvalidOperationException("单色仪未连接");
             _mono.MovetoWavelength(wavelength);
             while (_mono.IsBusy()) System.Threading.Thread.Sleep(100);
+            ConsoleLog.Write("单色仪设置波长完成", new { wavelength });
         }
 
         /// <summary>
@@ -80,8 +95,11 @@ namespace RamanSpectrometer.Api.Lib
         /// <exception cref="InvalidOperationException">单色仪未初始化时抛出异常</exception>
         public double GetCurrentWavelength()
         {
+            ConsoleLog.Write("单色仪读取当前波长开始", new { IsInitialized });
             if (!_isInitialized) throw new InvalidOperationException("单色仪未连接");
-            return _mono.GetCurrentWavelength();
+            var wavelength = _mono.GetCurrentWavelength();
+            ConsoleLog.Write("单色仪读取当前波长完成", new { wavelength });
+            return wavelength;
         }
 
         /// <summary>
@@ -90,10 +108,12 @@ namespace RamanSpectrometer.Api.Lib
         /// <returns>光栅列表</returns>
         public object GetGratings()
         {
+            ConsoleLog.Write("单色仪读取光栅列表开始", new { IsInitialized });
             if (!_isInitialized) throw new InvalidOperationException("单色仪未连接");
             object oGratings;
             double dCurrTurr;
             _mono.GetCurrentGrating(out dCurrTurr, out oGratings);
+            ConsoleLog.Write("单色仪读取光栅列表完成", new { CurrentTurret = dCurrTurr });
             return oGratings;
         }
 
@@ -103,8 +123,11 @@ namespace RamanSpectrometer.Api.Lib
         /// <returns>当前光栅的索引</returns>
         public int GetCurrentGratingTurret()
         {
+            ConsoleLog.Write("单色仪读取当前光栅开始", new { IsInitialized });
             if (!_isInitialized) throw new InvalidOperationException("单色仪未连接");
-            return _mono.GetCurrentTurret();
+            var turret = _mono.GetCurrentTurret();
+            ConsoleLog.Write("单色仪读取当前光栅完成", new { turret });
+            return turret;
         }
 
         /// <summary>
@@ -113,9 +136,11 @@ namespace RamanSpectrometer.Api.Lib
         /// <param name="turretIndex">光栅索引</param>
         public void SetGrating(int turretIndex)
         {
+            ConsoleLog.Write("单色仪设置光栅开始", new { turretIndex, IsInitialized });
             if (!_isInitialized) throw new InvalidOperationException("单色仪未连接");
             _mono.MovetoTurret(turretIndex);
             while (_mono.IsBusy()) System.Threading.Thread.Sleep(100);
+            ConsoleLog.Write("单色仪设置光栅完成", new { turretIndex });
         }
 
         /// <summary>
@@ -125,8 +150,11 @@ namespace RamanSpectrometer.Api.Lib
         /// <returns>是否安装</returns>
         public bool IsSubItemInstalled(MonoSubItemType item)
         {
+            ConsoleLog.Write("单色仪检查组件开始", new { item, IsInitialized });
             if (!_isInitialized) throw new InvalidOperationException("单色仪未连接");
-            return _mono.IsSubItemInstalled(item);
+            var installed = _mono.IsSubItemInstalled(item);
+            ConsoleLog.Write("单色仪检查组件完成", new { item, installed });
+            return installed;
         }
 
         /// <summary>
@@ -136,8 +164,11 @@ namespace RamanSpectrometer.Api.Lib
         /// <returns>狭缝宽度</returns>
         public double GetCurrentSlitWidth(SlitLocation location)
         {
+            ConsoleLog.Write("单色仪读取狭缝宽度开始", new { location, IsInitialized });
             if (!_isInitialized) throw new InvalidOperationException("单色仪未连接");
-            return _mono.GetCurrentSlitWidth(location);
+            var width = _mono.GetCurrentSlitWidth(location);
+            ConsoleLog.Write("单色仪读取狭缝宽度完成", new { location, width });
+            return width;
         }
 
         /// <summary>
@@ -147,9 +178,11 @@ namespace RamanSpectrometer.Api.Lib
         /// <param name="width">目标宽度</param>
         public void SetSlitWidth(SlitLocation location, double width)
         {
+            ConsoleLog.Write("单色仪设置狭缝开始", new { location, width, IsInitialized });
             if (!_isInitialized) throw new InvalidOperationException("单色仪未连接");
             _mono.MovetoSlitWidth(location, width);
             while (_mono.IsBusy()) System.Threading.Thread.Sleep(100);
+            ConsoleLog.Write("单色仪设置狭缝完成", new { location, width });
         }
 
         /// <summary>
@@ -159,8 +192,11 @@ namespace RamanSpectrometer.Api.Lib
         /// <returns>当前位置 (Front or Side)</returns>
         public MirrorLocation GetCurrentMirrorPosition(MirrorLocation location)
         {
+            ConsoleLog.Write("单色仪读取反射镜位置开始", new { location, IsInitialized });
             if (!_isInitialized) throw new InvalidOperationException("单色仪未连接");
-            return _mono.GetCurrentMirrorPosition(location);
+            var position = _mono.GetCurrentMirrorPosition(location);
+            ConsoleLog.Write("单色仪读取反射镜位置完成", new { location, position });
+            return position;
         }
 
         /// <summary>
@@ -170,9 +206,11 @@ namespace RamanSpectrometer.Api.Lib
         /// <param name="position">目标位置 (Front or Side)</param>
         public void SetMirrorPosition(MirrorLocation mirror, MirrorLocation position)
         {
+            ConsoleLog.Write("单色仪设置反射镜开始", new { mirror, position, IsInitialized });
             if (!_isInitialized) throw new InvalidOperationException("单色仪未连接");
             _mono.MovetoMirrorPosition(mirror, position);
             while (_mono.IsBusy()) System.Threading.Thread.Sleep(100);
+            ConsoleLog.Write("单色仪设置反射镜完成", new { mirror, position });
         }
 
         /// <summary>
@@ -190,12 +228,14 @@ namespace RamanSpectrometer.Api.Lib
         /// </summary>
         public void Disconnect()
         {
+            ConsoleLog.Write("单色仪断开连接开始", new { IsInitialized });
             if (_isInitialized && _mono != null)
             {
                 Marshal.ReleaseComObject(_mono);
                 _mono = null;
                 _isInitialized = false;
             }
+            ConsoleLog.Write("单色仪断开连接完成", new { IsInitialized });
         }
     }
 }

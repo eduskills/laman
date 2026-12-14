@@ -1,3 +1,7 @@
+﻿// @Author : wujianming
+// @Email : wujianming@ustc-csii.cn
+// @Date : 2026-12-14 15:26:04
+// @Description : 配置Web API路由、控制台日志、跨域及Swagger文档。
 using Owin;
 using RamanSpectrometer.Api.Lib;
 using Swashbuckle.Application;
@@ -19,12 +23,14 @@ namespace RemanSpectrometer.Api
         public static bool isRunning { get; private set; }
 
         /// <summary>
-        /// Configures the application.
+        /// 配置API服务、请求日志和接口文档。
         /// </summary>
         /// <param name="appBuilder">The application builder.</param>
         public void Configuration(IAppBuilder appBuilder)
         {
             HttpConfiguration config = new HttpConfiguration();
+            config.MessageHandlers.Add(new ConsoleLogHandler());
+            config.Filters.Add(new ConsoleLogFilter());
             
             config.EnableCors(new EnableCorsAttribute("*", "*", "*"));
             

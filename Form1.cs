@@ -1,11 +1,12 @@
 ﻿// @Author : wujianming
 // @Email : wujianming@ustc-csii.cn
-// @Date : 2026-12-14 09:26:05
-// @Description : CCD设备连接、参数设置与采集操作窗体。
+// @Date : 2026-12-14 15:26:04
+// @Description : CCD操作窗体及连接、参数、采集和保存步骤日志。
 using JYCCDLib;
 using JYCONFIGBROWSERCOMPONENTLib;
 using JYSYSTEMLIBLib;
 using RamanSpectrometer.Api.Controllers;
+using RamanSpectrometer.Api.Lib;
 using RemanSpectrometer.Api.Lib;
 using System;
 using System.Collections.Generic;
@@ -62,10 +63,12 @@ namespace RemanSpectrometer
         /// <summary>加载SDK设备浏览器并初始化显示。</summary>
         private void Form1_Load(object sender, EventArgs e)
         {
+            ConsoleLog.Write("窗体 加载设备浏览器开始");
             jyBrowser = new JYCONFIGBROWSERCOMPONENTLib.JYConfigBrowerInterface();
             jyBrowser.Load();
             jyCCD = new JYCCDLib.JYMCDClass();
             CCDController._ccdDevice.JYMCDClass = jyCCD;
+            ConsoleLog.Write("窗体 加载设备浏览器完成");
 
             LoadCCDs();
 
@@ -78,6 +81,7 @@ namespace RemanSpectrometer
         /// <summary>枚举可用CCD并填充设备列表。</summary>
         private void LoadCCDs()
         {
+            ConsoleLog.Write("窗体 枚举CCD开始");
             string sDevId, sDevName = "";
             NameID CCD;
             CCD = new NameID();
@@ -95,6 +99,7 @@ namespace RemanSpectrometer
                 {
                     CCD.sDevName = sDevName;
                     CCD.sDevId = sDevId;
+                    ConsoleLog.Write("窗体 发现CCD", new { sDevId, sDevName });
                     DeviceCombo.Items.Add(CCD);
 
                     sDevId = jyBrowser.GetNextCCD(out sDevName);
@@ -102,6 +107,7 @@ namespace RemanSpectrometer
 
                 if (DeviceCombo.Items.Count >= 1)
                     DeviceCombo.SelectedIndex = 0;
+                ConsoleLog.Write("窗体 枚举CCD完成", new { Count = DeviceCombo.Items.Count });
 
                 // Disable certain controls until after Connection
                 CCD_InitializeBtn.Enabled = false;
@@ -113,17 +119,23 @@ namespace RemanSpectrometer
             }
             catch (Exception ex)
             {
+                ConsoleLog.Error(ex);
                 MessageBox.Show(ex.Message, "Error Loading CCDs", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
         //=============================================
-        /// <summary>连接所选CCD设备。</summary>
+        /// <summary>连接所选CCD设备，并清除上一连接的初始化及参数状态。</summary>
         private void CCD_Connect_Click(object sender, EventArgs e)
         {
             // This set the unique id of the device the identifies the configuration to be loaded
             NameID Device;
             Device = (NameID)DeviceCombo.SelectedItem;
+            ConsoleLog.Write("窗体 连接CCD开始", new { Device.sDevId, Device.sDevName });
+            CCDController._ccdDevice.IsConnected = false;
+            CCDController._ccdDevice.IsInitialized = false;
+            CCDController._ccdDevice.ParametersSetted = false;
+            CCDController._ccdDevice.SimulationMode = false;
             jyCCD.Uniqueid = Device.sDevId;
 
             jyCCD._IJYDeviceReqdEvents_Event_Initialize += OnCCDEvent_Initialized;
@@ -131,7 +143,9 @@ namespace RemanSpectrometer
             jyCCD.Update += OnCCDEvent_Update;
 
             // Loads up the device with the specified configuration
+            ConsoleLog.Write("窗体 CCD Load开始", new { Device.sDevId });
             jyCCD.Load();
+            ConsoleLog.Write("窗体 CCD Load完成");
 
             // Attempts to communicate with a device on the specified communication settings (in the configuration)
             // If it fails, the OnError handler allows for the device to be emulated in software
@@ -140,16 +154,23 @@ namespace RemanSpectrometer
 
             try
             {
+                ConsoleLog.Write("窗体 CCD OpenCommunications开始");
                 jyCCD.OpenCommunications();
+                ConsoleLog.Write("窗体 CCD OpenCommunications完成");
 
                 CCD_InitializeBtn.Enabled = true;
                 CCDController._ccdDevice.IsConnected = true;
+                ConsoleLog.Write("窗体 连接CCD完成", new { CCDController._ccdDevice.IsConnected });
             }
             catch (Exception ex)
             {
+                ConsoleLog.Error(ex);
                 if (MessageBox.Show("Hardware Not Detected. Emulate?", "Error", MessageBoxButtons.YesNo, MessageBoxIcon.Error) == DialogResult.Yes)
                 {
-                    jyCCD.Initialize(false, true);
+                    ConsoleLog.Write("窗体 用户选择模拟模式");
+                    CCDController._ccdDevice.SimulationMode = true;
+                    CCDController._ccdDevice.IsConnected = true;
+                    CCDController._ccdDevice.Initialize();
                 }
                 else
                 {
@@ -165,9 +186,10 @@ namespace RemanSpectrometer
         }
 
         //=============================================
-        /// <summary>初始化或强制重新初始化CCD。</summary>
+        /// <summary>通过共享设备初始化或强制重新初始化CCD，同步API状态。</summary>
         private void CCD_InitializeBtn_Click(object sender, EventArgs e)
         {
+            ConsoleLog.Write("窗体 初始化CCD", new { ForceInit = CCD_InitializeBtn.Text == "Reinitialize" });
             // disable UI
             CCD_InitializeBtn.Enabled = false;
             DeviceCombo.Enabled = false;
@@ -178,15 +200,17 @@ namespace RemanSpectrometer
             // attempt to reinitialize ccd
             try
             {
-                if (CCD_InitializeBtn.Text == "Reinitialize")
-                    jyCCD.Initialize(true);  // True = Force Init
-                else
-                    jyCCD.Initialize();
+                CCDController._ccdDevice.Initialize(CCD_InitializeBtn.Text == "Reinitialize");
             }
             catch (Exception ex)
             {
+                ConsoleLog.Error(ex);
                 if (MessageBox.Show("Hardware Not Detected. Emulate?", "", MessageBoxButtons.YesNo, MessageBoxIcon.Error) == DialogResult.Yes)
-                    jyCCD.Initialize(false, true);
+                {
+                    ConsoleLog.Write("窗体 用户选择模拟模式");
+                    CCDController._ccdDevice.SimulationMode = true;
+                    CCDController._ccdDevice.Initialize();
+                }
                 else
                 {
                     if (MessageBox.Show("Do you want to retry CCD?", "", MessageBoxButtons.YesNo, MessageBoxIcon.Error) == DialogResult.Yes)
@@ -205,6 +229,7 @@ namespace RemanSpectrometer
         /// <summary>初始化后更新设备信息与控件状态。</summary>
         public void OnCCDEvent_Initialized(int status, JYSYSTEMLIBLib.IJYEventInfo eventInfo)
         {
+            ConsoleLog.Write("窗体 SDK初始化事件", new { status });
                 // enable UI
             CCD_InitializeBtn.Text = "Reinitialize";
             CCD_InitializeBtn.Enabled = true;
@@ -240,18 +265,21 @@ namespace RemanSpectrometer
             // Make sure these are disabled until Set Params done
             GoBtn.Enabled = false;
             StartBtn.Enabled = false;
+            ConsoleLog.Write("窗体 初始化事件处理完成", new { xPixels, yPixels });
         }
 
         //=============================================
         /// <summary>接收SDK设备操作状态通知。</summary>
         public void OnCCDEvent_OperationStatus(int status, JYSYSTEMLIBLib.IJYEventInfo eventInfo)
         {
+            ConsoleLog.Write("窗体 SDK操作状态事件", new { status });
         }
 
         //=============================================
         /// <summary>接收有效采集结果并更新显示。</summary>
         public void OnCCDEvent_Update(int updateType, JYSYSTEMLIBLib.IJYEventInfo eventInfo)
         {
+            ConsoleLog.Write("窗体 SDK数据更新事件", new { updateType, Discard = _discardAcquisitionUpdates });
             string msg;
             Object dataArray;
 
@@ -266,10 +294,13 @@ namespace RemanSpectrometer
 
             try
             {
+                ConsoleLog.Write("窗体 事件读取采集结果开始");
                 ccdResult = eventInfo.GetResult();
+                ConsoleLog.Write("窗体 事件读取采集结果完成", new { HasResult = ccdResult != null });
             }
             catch (Exception ex)
             {
+                ConsoleLog.Error(ex);
                 string sErr = string.Copy("Failed During Acquistion: Get Result Obj Failed");
                 Update_Renamed.Text = sErr;
                 msg = string.Format("{0}\r\n{1}", sErr, ex.Message);
@@ -282,7 +313,9 @@ namespace RemanSpectrometer
                 // Process the data. The following simply retrieves the dataObject 
                 // from the result that carries it. This data object will be used in 
                 // the event an attempt is made to save the data.
+                ConsoleLog.Write("窗体 事件读取首个数据对象开始");
                 ccdData = ccdResult.GetFirstDataObject();
+                ConsoleLog.Write("窗体 事件读取首个数据对象完成", new { HasData = ccdData != null });
                 if (ccdData == null)
                 {
                     string sErr = string.Copy("GetFirstDataObject() Failed: Did notGet Data Object");
@@ -291,7 +324,9 @@ namespace RemanSpectrometer
                     return;
                 }
 
+                ConsoleLog.Write("窗体 读取数据数组开始");
                 ccdData.GetDataAsArray(out dataArray, true, 1);
+                ConsoleLog.Write("窗体 读取数据数组完成", new { ElementCount = ((Array)dataArray).Length });
                 int yyy = 0;
 
                 int numDims = ccdData.NumberOfDimensions;
@@ -360,6 +395,7 @@ namespace RemanSpectrometer
             }
             catch (Exception ex)
             {
+                ConsoleLog.Error(ex);
                 string sErr = string.Copy("Failed During Acquistion: Get Data Obj Failed");
                 Update_Renamed.Text = sErr;
                 msg = string.Format("{0}\r\n{1}", sErr, ex.Message);
@@ -387,7 +423,7 @@ namespace RemanSpectrometer
             }
             catch (Exception ex)
             {
-                ex.ToString();
+                ConsoleLog.Error(ex);
                 timeUnits = "?";
             }
             labelIntegrationTimeUnits.Text = timeUnits;
@@ -400,7 +436,7 @@ namespace RemanSpectrometer
             }
             catch (Exception ex)
             {
-                ex.ToString();
+                ConsoleLog.Error(ex);
                 dVal = 10;
             }
             IntTime.Text = dVal.ToString();
@@ -530,7 +566,7 @@ namespace RemanSpectrometer
             }
             catch (Exception ex)
             {
-                ex.ToString();
+                ConsoleLog.Error(ex);
                 labelTempVal.Text = "";
             }
         }
@@ -561,7 +597,9 @@ namespace RemanSpectrometer
         {
             PairStringInt Gain;
             Gain = (PairStringInt)GainList.SelectedItem;
+            ConsoleLog.Write("窗体 设置Gain开始", new { Gain.iVal, Gain.sVal });
             jyCCD.Gain = Gain.iVal;
+            ConsoleLog.Write("窗体 设置Gain完成");
         }
 
         //==============================================
@@ -600,6 +638,12 @@ namespace RemanSpectrometer
         /// <summary>写入采集参数并等待就绪，超时后恢复设备。</summary>
         private void SetParamsBtn_Click(object sender, EventArgs e)
         {
+            ConsoleLog.Write("窗体 设置参数开始", new
+            {
+                IntegrationTime = IntTime.Text, Gain = GainList.Text, ADC = ADCSelect.Text,
+                Mode = mode, XStart = XStart.Text, XEnd = XEnd.Text,
+                YStart = YStart.Text, YEnd = YEnd.Text, XBin = XBin.Text, YBin = YBin.Text
+            });
             int X;
             
                 // Set the gain
@@ -610,15 +654,18 @@ namespace RemanSpectrometer
             ADC = (ADCStringType)ADCSelect.SelectedItem;
             try
             {
+                ConsoleLog.Write("窗体 SelectADC开始", new { ADC.adcType });
                 jyCCD.SelectADC(ADC.adcType);
+                ConsoleLog.Write("窗体 SelectADC完成");
                 lastADC = ADC.adcType;
             }
             catch( Exception ex )
             {
-                ex.ToString();
+                ConsoleLog.Error(ex);
             }
 
                 // set other properties
+            ConsoleLog.Write("窗体 设置曝光时间开始", new { IntegrationTime = IntTime.Text, Unit = "毫秒" });
             if (String.IsNullOrEmpty(IntTime.Text))
             {
                 jyCCD.IntegrationTime = 0.0;
@@ -628,9 +675,14 @@ namespace RemanSpectrometer
             {
                 jyCCD.IntegrationTime = Convert.ToDouble(IntTime.Text);
             }
+            ConsoleLog.Write("窗体 设置曝光时间完成");
+            ConsoleLog.Write("窗体 DefineAcquisitionFormat开始", new { mode, AreaCount = 1 });
             jyCCD.DefineAcquisitionFormat( mode, 1 );
+            ConsoleLog.Write("窗体 DefineAcquisitionFormat完成");
+            ConsoleLog.Write("窗体 DefineArea开始", new { Area = 1, XStart = XStart.Text, YStart = YStart.Text, XEnd = XEnd.Text, YEnd = YEnd.Text, XBin = XBin.Text, YBin = YBin.Text });
             jyCCD.DefineArea( 1, Convert.ToInt32(XStart.Text), Convert.ToInt32(YStart.Text), (int)(Convert.ToDouble(XEnd.Text) - Convert.ToDouble(XStart.Text) + 1), (int)(Convert.ToDouble(YEnd.Text) - Convert.ToDouble(YStart.Text) + 1), Convert.ToInt32(XBin.Text), Convert.ToInt32(YBin.Text) );
             X = jyCCD.DataSize;
+            ConsoleLog.Write("窗体 DefineArea完成", new { DataSize = X });
 
             try
             {
@@ -641,7 +693,7 @@ namespace RemanSpectrometer
                 _discardAcquisitionUpdates = true;
                 ccdResult = null;
                 ccdData = null;
-                var error = CCDAcquisition.Recover(jyCCD, ex, false, () => jyCCD.Initialize(true));
+                var error = CCDAcquisition.Recover(jyCCD, ex, false, () => CCDController._ccdDevice.Initialize(true));
                 GoBtn.Enabled = false;
                 StartBtn.Enabled = false;
                 MessageBox.Show(error.Message, "采集就绪超时", MessageBoxButtons.OK, MessageBoxIcon.Error);
@@ -651,6 +703,7 @@ namespace RemanSpectrometer
                 // enable UI
             GoBtn.Enabled = true;
             StartBtn.Enabled = true;
+            ConsoleLog.Write("窗体 设置参数完成");
         }
 
         //==============================================
@@ -659,6 +712,7 @@ namespace RemanSpectrometer
         /// <summary>启动单次后台采集并等待完成或超时。</summary>
         private async void StartBtn_Click(object sender, EventArgs e)
         {
+            ConsoleLog.Write("窗体 单次采集", new { OpenShutter = true });
             StartBtn.Enabled = false;
 
             StatusMessage.Text = "Collecting...";
@@ -680,6 +734,7 @@ namespace RemanSpectrometer
         /// <summary>在窗体线程发起采集并异步等待完成，超时后恢复设备并提示错误。</summary>
         private async Task<bool> AcquireAsync(Action startAcquisition)
         {
+            ConsoleLog.Write("窗体 采集开始", new { Method = startAcquisition.Method.Name });
             bool started = false;
             _acquiring = true;
             StartBtn.Enabled = false;
@@ -693,14 +748,17 @@ namespace RemanSpectrometer
                 ccdData = null;
                 _discardAcquisitionUpdates = false;
                 started = true;
+                ConsoleLog.Write("窗体 SDK采集调用开始");
                 startAcquisition();
+                ConsoleLog.Write("窗体 SDK采集调用已返回");
                 await CCDAcquisition.WaitUntilCompleteAsync(jyCCD, timeout);
+                ConsoleLog.Write("窗体 采集完成");
                 return true;
             }
             catch (TimeoutException ex)
             {
                 _discardAcquisitionUpdates = true;
-                var error = CCDAcquisition.Recover(jyCCD, ex, started, () => jyCCD.Initialize(true));
+                var error = CCDAcquisition.Recover(jyCCD, ex, started, () => CCDController._ccdDevice.Initialize(true));
                 ccdResult = null;
                 ccdData = null;
                 StatusMessage.Text = error.Message;
@@ -709,6 +767,7 @@ namespace RemanSpectrometer
             }
             catch (Exception ex)
             {
+                ConsoleLog.Error(ex);
                 StatusMessage.Text = ex.Message;
                 MessageBox.Show(ex.Message, "采集失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return false;
@@ -729,6 +788,7 @@ namespace RemanSpectrometer
             String saveFileName;
 
             saveFileName = FileName.Text;
+            ConsoleLog.Write("窗体 保存文件开始", new { saveFileName, Format = savespc ? "SPC" : "TabDelimited" });
             try
             {
                 if (savespc)
@@ -742,11 +802,13 @@ namespace RemanSpectrometer
                     ccdData.Save(saveFileName);
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                ConsoleLog.Error(ex);
                 MessageBox.Show("Couldn't open data file, make sure folder exists", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
+            ConsoleLog.Write("窗体 保存文件完成", new { saveFileName });
         }
 
         //==============================================
@@ -785,6 +847,7 @@ namespace RemanSpectrometer
         /// <summary>逐次采集并处理或保存结果，失败后终止。</summary>
         private async void GoBtn_Click(object sender, EventArgs e)
         {
+            ConsoleLog.Write("窗体 连续采集开始", new { Count = Count.Text, streaming, FileName = FileName.Text, OpenShutter = true });
             int counter, total_count;
             String fname;
 
@@ -796,6 +859,7 @@ namespace RemanSpectrometer
 
             do
             {
+                ConsoleLog.Write("窗体 连续采集当前次数", new { counter, total_count });
                 // display counter
                 label_IterationValue.Text = counter.ToString();
                 Application.DoEvents();
@@ -805,9 +869,11 @@ namespace RemanSpectrometer
                     return;
 
                 // Get result of data acquisition
+                ConsoleLog.Write("窗体 读取采集结果开始");
                 ccdResult = jyCCD.GetResult();
                 // pull off as data object
                 ccdData = ccdResult.GetFirstDataObject();
+                ConsoleLog.Write("窗体 读取首个数据对象完成", new { HasData = ccdData != null });
 
                 if (streaming == 1)
                 {
@@ -840,10 +906,13 @@ namespace RemanSpectrometer
                     try
                     {
                         // Save each Collection into a unique file
+                        ConsoleLog.Write("窗体 连续采集保存开始", new { fname, counter });
                         ccdData.Save(fname);
+                        ConsoleLog.Write("窗体 连续采集保存完成", new { fname, counter });
                     }
-                    catch
+                    catch (Exception ex)
                     {
+                        ConsoleLog.Error(ex);
                         MessageBox.Show("Couldn't open data file, make sure folder exists", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
                         return;
                     }
@@ -868,15 +937,19 @@ namespace RemanSpectrometer
                                 Convert.ToString(counter+1) +
                                 Path.GetExtension(FileName.Text);
                         // Save each Collection into a unique file
+                        ConsoleLog.Write("窗体 内存采集结果保存开始", new { fname, counter });
                         dataarray[counter].Save(fname);
+                        ConsoleLog.Write("窗体 内存采集结果保存完成", new { fname, counter });
                     }
                 }
-                catch
+                catch (Exception ex)
                 {
+                    ConsoleLog.Error(ex);
                     MessageBox.Show("Couldn't open data file, make sure folder exists", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     return;
                 }
             }
+            ConsoleLog.Write("窗体 连续采集完成", new { total_count });
         }
 
 
@@ -944,6 +1017,7 @@ namespace RemanSpectrometer
             }
             catch (Exception ex)
             {
+                ConsoleLog.Error(ex);
                 MessageBox.Show(ex.Message, "Error Configuring Selected MCD", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }

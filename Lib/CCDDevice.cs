@@ -1,9 +1,10 @@
 ﻿// @Author : wujianming
 // @Email : wujianming@ustc-csii.cn
-// @Date : 2026-12-14 09:26:05
-// @Description : CCD设备控制、采集超时检测与恢复。
+// @Date : 2026-12-14 15:26:04
+// @Description : CCD设备控制、操作参数日志、采集超时检测与恢复。
 using JYCCDLib;
 using JYSYSTEMLIBLib;
+using RamanSpectrometer.Api.Lib;
 using RemanSpectrometer.Api.Models;
 using System;
 using System.Collections.Generic;
@@ -110,6 +111,10 @@ namespace RemanSpectrometer.Api.Lib
         /// <returns>连接结果</returns>
         public bool Connect(string deviceId, bool simulationMode = false)
         {
+            ConsoleLog.Write("CCD 连接开始", new { deviceId, simulationMode });
+            _isConnected = false;
+            _isInitialized = false;
+            ParametersSetted = false;
             if (_ccdDevice == null)
             {
                 _ccdDevice = new JYCCDLib.JYMCDClass();
@@ -122,23 +127,28 @@ namespace RemanSpectrometer.Api.Lib
             _ccdDevice.OperationStatus += OnCCDEvent_OperationStatus;
             _ccdDevice.Update += OnCCDEvent_Update;
 
+            ConsoleLog.Write("CCD Load 加载配置开始", new { deviceId });
             _ccdDevice.Load();
+            ConsoleLog.Write("CCD Load 加载配置完成");
 
             try
             {
                 if (!_simulationMode) { 
+                    ConsoleLog.Write("CCD OpenCommunications 打开通信开始");
                     _ccdDevice.OpenCommunications();
+                    ConsoleLog.Write("CCD OpenCommunications 打开通信完成");
                  }
 
                 _isConnected = true;
-                Console.WriteLine($"连接CCD设备【{_ccdDevice.Name}】成功。");
+                ConsoleLog.Write("CCD 连接完成", new { IsConnected, IsInitialized, SimulationMode });
+                ConsoleLog.Write($"连接CCD设备【{_ccdDevice.Name}】成功。");
                 return true;
             }
             catch (Exception ex)
             {
-                _simulationMode = true;
-                Console.WriteLine($"OpenCommunications失败，转为模拟模式: {ex}");
-                throw new Exception($"OpenCommunications失败，转为模拟模式: {ex.Message}");
+                ConsoleLog.Error(ex);
+                ConsoleLog.Write($"OpenCommunications失败: {ex}");
+                throw new InvalidOperationException($"OpenCommunications失败: {ex.Message}", ex);
             }
         }
 
@@ -149,6 +159,7 @@ namespace RemanSpectrometer.Api.Lib
         /// <returns>初始化结果</returns>
         public bool Initialize(bool forceInit = false)
         {
+            ConsoleLog.Write("CCD 初始化开始", new { forceInit, IsConnected, IsInitialized, SimulationMode });
             if (!_isConnected)
             {
                 throw new Exception("设备未连接！");
@@ -159,16 +170,19 @@ namespace RemanSpectrometer.Api.Lib
                 bool force = forceInit || _isInitialized;
                 _isInitialized = false;
                 ParametersSetted = false;
+                ConsoleLog.Write("CCD SDK Initialize 调用开始", new { force, simulationMode = _simulationMode });
                 _ccdDevice.Initialize(force, _simulationMode);
 
                 _isInitialized = true;
-                Console.WriteLine($"初始化CCD设备成功");
+                ConsoleLog.Write("CCD 初始化完成", new { IsConnected, IsInitialized, ParametersSetted });
+                ConsoleLog.Write($"初始化CCD设备成功");
                 return true;
             }
             catch (Exception ex)
             {
+                ConsoleLog.Error(ex);
                 // _ccdDevice.Initialize(false, true);
-                Console.WriteLine($"初始化CCD设备失败: {ex}");
+                ConsoleLog.Write($"初始化CCD设备失败: {ex}");
                 throw new InvalidOperationException($"初始化CCD设备失败: {ex.Message}", ex);
             }
         }
@@ -181,17 +195,20 @@ namespace RemanSpectrometer.Api.Lib
         /// <returns>获取结果</returns>
         public bool GetChipSize(out int width, out int height)
         {
+            ConsoleLog.Write("CCD 获取芯片尺寸开始", new { IsConnected });
             width = 0;
             height = 0;
             if (!_isConnected) return false;
             try
             {
                 _ccdDevice.GetChipSize(out width, out height);
+                ConsoleLog.Write("CCD 获取芯片尺寸完成", new { width, height });
                 return true;
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"获取CCD芯片尺寸失败: {ex.Message}");
+                ConsoleLog.Error(ex);
+                ConsoleLog.Write($"获取CCD芯片尺寸失败: {ex.Message}");
                 return false;
             }
         }
@@ -203,6 +220,7 @@ namespace RemanSpectrometer.Api.Lib
         /// <returns>设置结果</returns>
         public bool SetParameters(CCDParameters parameters)
         {
+            ConsoleLog.Write("CCD 设置参数开始", new { parameters, IsConnected, IsInitialized, ParametersSetted });
             if (!_isInitialized)
             {
                 throw new Exception("设备未初始化！");
@@ -213,35 +231,46 @@ namespace RemanSpectrometer.Api.Lib
                 // Gain
                 if (parameters.Gain != null)
                 {
+                    ConsoleLog.Write("CCD 设置Gain开始", new { parameters.Gain.Token });
                     _ccdDevice.Gain = parameters.Gain.Token;
+                    ConsoleLog.Write("CCD 设置Gain完成");
                 }
 
                 // ADC
                 if (parameters.ADC != null)
                 {
+                    ConsoleLog.Write("CCD SelectADC开始", new { parameters.ADC.Token });
                     _ccdDevice.SelectADC((jyADCType)parameters.ADC.Token);
+                    ConsoleLog.Write("CCD SelectADC完成");
                 }
 
                 // Integration Time
+                ConsoleLog.Write("CCD 设置曝光时间开始", new { parameters.IntegrationTime, Unit = "毫秒" });
                 _ccdDevice.IntegrationTime = parameters.IntegrationTime;
+                ConsoleLog.Write("CCD 设置曝光时间完成");
 
                 // Acquisition Format
+                ConsoleLog.Write("CCD DefineAcquisitionFormat开始", new { parameters.Mode, AreaCount = 1 });
                 _ccdDevice.DefineAcquisitionFormat(parameters.Mode, 1);
+                ConsoleLog.Write("CCD DefineAcquisitionFormat完成");
 
                 // Area Definition
                 int width = (parameters.XEnd - parameters.XStart + 1);
                 int height = (parameters.YEnd - parameters.YStart + 1);
+                ConsoleLog.Write("CCD DefineArea开始", new { Area = 1, parameters.XStart, parameters.YStart, width, height, parameters.XBin, parameters.YBin });
                 _ccdDevice.DefineArea(1, parameters.XStart, parameters.YStart, width, height, parameters.XBin, parameters.YBin);
-                Console.WriteLine($"DefineArea: 1, {parameters.XStart}, {parameters.YStart}, {width}, {height}, {parameters.XBin}, {parameters.YBin}");
+                ConsoleLog.Write("CCD DefineArea完成");
+                ConsoleLog.Write($"DefineArea: 1, {parameters.XStart}, {parameters.YStart}, {width}, {height}, {parameters.XBin}, {parameters.YBin}");
 
                 CCDAcquisition.WaitUntilReady(_ccdDevice);
                 ParametersSetted = true;
+                ConsoleLog.Write("CCD 设置参数完成", new { IsInitialized, ParametersSetted });
 
-                Console.WriteLine($"Gain: {_ccdDevice.Gain}");
+                ConsoleLog.Write($"Gain: {_ccdDevice.Gain}");
                 int x, y;
                 _ccdDevice.GetChipSize(out x, out y);
-                Console.WriteLine($"xChip, yChip: {width}, {height}");
-                Console.WriteLine($"ADC: {_ccdDevice.CurrentADC}");
+                ConsoleLog.Write("CCD 实际芯片尺寸", new { Width = x, Height = y });
+                ConsoleLog.Write($"ADC: {_ccdDevice.CurrentADC}");
 
                 return true;
             }
@@ -251,7 +280,8 @@ namespace RemanSpectrometer.Api.Lib
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"设置CCD参数失败: {ex.Message}");
+                ConsoleLog.Error(ex);
+                ConsoleLog.Write($"设置CCD参数失败: {ex.Message}");
                 throw new InvalidOperationException($"设置CCD参数失败: {ex.Message}", ex);
             }
         }
@@ -263,15 +293,18 @@ namespace RemanSpectrometer.Api.Lib
         /// <returns>设置结果</returns>
         public bool SetIntegrationTime(double integrationTime)
         {
+            ConsoleLog.Write("CCD 设置曝光时间开始", new { integrationTime, Unit = "毫秒", IsInitialized });
             if (!_isInitialized) return false;
             try
             {
                 _ccdDevice.IntegrationTime = integrationTime;
+                ConsoleLog.Write("CCD 设置曝光时间完成");
                 return true;
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"设置曝光时间失败: {ex.Message}");
+                ConsoleLog.Error(ex);
+                ConsoleLog.Write($"设置曝光时间失败: {ex.Message}");
                 return false;
             }
         }
@@ -283,6 +316,7 @@ namespace RemanSpectrometer.Api.Lib
         /// <returns>启动结果</returns>
         public bool StartAcquisition(bool openShutter = true)
         {
+            ConsoleLog.Write("CCD 启动采集开始", new { openShutter, IsConnected, IsInitialized, ParametersSetted, LastSaveFileName });
             if (!_isConnected) throw new InvalidOperationException("设备未连接！");
             if (!_isInitialized) throw new InvalidOperationException("设备未初始化！");
             if (!ParametersSetted)
@@ -299,8 +333,10 @@ namespace RemanSpectrometer.Api.Lib
                 _discardAcquisitionUpdates = false;
                 _isAcquisitionBusy = true;
                 started = true;
+                ConsoleLog.Write("CCD SDK StartAcquisition调用开始", new { openShutter, TimeoutMilliseconds = _acquisitionTimeout.TotalMilliseconds });
                 _ccdDevice.StartAcquisition(openShutter);
                 _acquisitionTimer = System.Diagnostics.Stopwatch.StartNew();
+                ConsoleLog.Write("CCD 采集已启动");
                 return true;
             }
             catch (TimeoutException ex)
@@ -309,8 +345,9 @@ namespace RemanSpectrometer.Api.Lib
             }
             catch (Exception ex)
             {
+                ConsoleLog.Error(ex);
                 _isAcquisitionBusy = false;
-                Console.WriteLine($"启动数据采集失败: {ex.Message}");
+                ConsoleLog.Write($"启动数据采集失败: {ex.Message}");
                 throw;
             }
         }
@@ -318,17 +355,20 @@ namespace RemanSpectrometer.Api.Lib
         /// <summary>停止CCD采集并清除采集计时状态。</summary>
         public bool StopAcquisition()
         {
+            ConsoleLog.Write("CCD 停止采集开始", new { IsConnected });
             if (!_isConnected) return false;
             try
             {
                 _ccdDevice.StopAcquisition();
                 _isAcquisitionBusy = false;
                 _acquisitionTimer = null;
+                ConsoleLog.Write("CCD 停止采集完成");
                 return true;
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"停止数据采集失败: {ex.Message}");
+                ConsoleLog.Error(ex);
+                ConsoleLog.Write($"停止数据采集失败: {ex.Message}");
                 return false;
             }
         }
@@ -340,6 +380,7 @@ namespace RemanSpectrometer.Api.Lib
         /// <returns>启动结果</returns>
         public async Task<bool> StartAcquisitionBackground(bool openShutter = true)
         {
+            ConsoleLog.Write("CCD 后台采集开始", new { openShutter, IsConnected, IsInitialized, ParametersSetted });
             if (!_isConnected) throw new InvalidOperationException("设备未连接！");
             if (!_isInitialized) throw new InvalidOperationException("设备未初始化！");
             if (!ParametersSetted) throw new InvalidOperationException("请先设置CCD参数！");
@@ -352,8 +393,11 @@ namespace RemanSpectrometer.Api.Lib
                 ccdData = null;
                 _discardAcquisitionUpdates = false;
                 started = true;
+                ConsoleLog.Write("CCD SDK DoAcquisition调用开始", new { openShutter });
                 _ccdDevice.DoAcquisition(openShutter);
+                ConsoleLog.Write("CCD SDK DoAcquisition已返回");
                 await CCDAcquisition.WaitUntilCompleteAsync(_ccdDevice, timeout);
+                ConsoleLog.Write("CCD 后台采集完成");
                 return true;
             }
             catch (TimeoutException ex)
@@ -373,7 +417,11 @@ namespace RemanSpectrometer.Api.Lib
             {
                 _isAcquisitionBusy = !CCDAcquisition.IsComplete(_ccdDevice, _acquisitionTimer, _acquisitionTimeout);
                 if (!_isAcquisitionBusy)
+                {
+                    if (_acquisitionTimer != null)
+                        ConsoleLog.Write("CCD 采集完成", new { ElapsedMilliseconds = _acquisitionTimer.ElapsedMilliseconds });
                     _acquisitionTimer = null;
+                }
                 return !_isAcquisitionBusy;
             }
             catch (TimeoutException ex)
@@ -382,7 +430,8 @@ namespace RemanSpectrometer.Api.Lib
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"检查采集状态失败: {ex.Message}");
+                ConsoleLog.Error(ex);
+                ConsoleLog.Write($"检查采集状态失败: {ex.Message}");
                 throw;
             }
         }
@@ -390,6 +439,7 @@ namespace RemanSpectrometer.Api.Lib
         /// <summary>超时后清除本次结果及参数状态，并尝试停止采集和强制初始化。</summary>
         private TimeoutException RecoverAfterTimeout(TimeoutException timeout, bool acquisitionStarted)
         {
+            ConsoleLog.Write("CCD 清除超时采集状态", new { acquisitionStarted, IsConnected, IsInitialized });
             ParametersSetted = false;
             _discardAcquisitionUpdates = true;
             ccdResult = null;
@@ -405,15 +455,18 @@ namespace RemanSpectrometer.Api.Lib
         /// <returns>采集结果对象</returns>
         public IJYResultsObject GetResult()
         {
+            ConsoleLog.Write("CCD 读取采集结果开始", new { IsConnected });
             if (!_isConnected) return null;
             try
             {
                 ccdResult = _ccdDevice.GetResult();
+                ConsoleLog.Write("CCD 读取采集结果完成", new { HasResult = ccdResult != null });
                 return ccdResult;
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"获取采集结果失败: {ex.Message}");
+                ConsoleLog.Error(ex);
+                ConsoleLog.Write($"获取采集结果失败: {ex.Message}");
                 return null;
             }
         }
@@ -421,6 +474,7 @@ namespace RemanSpectrometer.Api.Lib
         /// <summary>获取本次采集的首个数据对象。</summary>
         public IJYDataObject GetDataObject()
         {
+            ConsoleLog.Write("CCD 读取首个数据对象开始");
             if (ccdResult == null)
             {
                 ccdResult = GetResult();
@@ -434,12 +488,13 @@ namespace RemanSpectrometer.Api.Lib
             try
             {
                 ccdData = ccdResult.GetFirstDataObject();
-
+                ConsoleLog.Write("CCD 读取首个数据对象完成", new { HasData = ccdData != null });
                 return ccdData;
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"获取数据对象失败: {ex.Message}");
+                ConsoleLog.Error(ex);
+                ConsoleLog.Write($"获取数据对象失败: {ex.Message}");
                 return null;
             }
         }
@@ -449,20 +504,25 @@ namespace RemanSpectrometer.Api.Lib
         /// </summary>
         public void Disconnect()
         {
+            ConsoleLog.Write("CCD 断开连接开始", new { IsConnected, IsInitialized });
             if (_isConnected && _ccdDevice != null)
             {
                 _isInitialized = false;
+                ConsoleLog.Write("CCD CloseCommunications调用开始");
                 _ccdDevice.CloseCommunications();
+                ConsoleLog.Write("CCD CloseCommunications调用完成");
                 _isConnected = false;
                 _ccdDevice = null;
             }
+            ConsoleLog.Write("CCD 断开连接完成", new { IsConnected, IsInitialized });
         }
 
         //=============================================
         /// <summary>初始化后输出设备信息。</summary>
         public void OnCCDEvent_Initialized(int status, JYSYSTEMLIBLib.IJYEventInfo eventInfo)
         {
-            Console.WriteLine("OnCCDEvent_Initialized: ");
+            ConsoleLog.Write("CCD SDK 初始化事件", new { status });
+            ConsoleLog.Write("OnCCDEvent_Initialized: ");
             int xPixels;
             int yPixels;
             // get properties of the ccd
@@ -494,13 +554,15 @@ $@"Device init info:
         /// <summary>接收SDK设备操作状态通知。</summary>
         public void OnCCDEvent_OperationStatus(int status, JYSYSTEMLIBLib.IJYEventInfo eventInfo)
         {
+            ConsoleLog.Write("CCD SDK 操作状态事件", new { status });
         }
 
         //=============================================
         /// <summary>处理有效采集更新并保存数据。</summary>
         public void OnCCDEvent_Update(int updateType, JYSYSTEMLIBLib.IJYEventInfo eventInfo)
         {
-            Console.WriteLine("OnCCDEvent_Update:");
+            ConsoleLog.Write("CCD SDK 数据更新事件", new { updateType, Discard = _discardAcquisitionUpdates });
+            ConsoleLog.Write("OnCCDEvent_Update:");
             string msg;
             Object dataArray;
 
@@ -512,15 +574,16 @@ $@"Device init info:
 
             try
             {
-                Console.WriteLine("Getting Result Object...");
+                ConsoleLog.Write("Getting Result Object...");
                 ccdResult = eventInfo.GetResult();
             }
             catch (Exception ex)
             {
+                ConsoleLog.Error(ex);
                 string sErr = string.Copy("Failed During Acquistion: Get Result Obj Failed");
                 msg = string.Format("{0}\r\n{1}", sErr, ex.Message);
 
-                Console.WriteLine(msg);
+                ConsoleLog.Write(msg);
                 throw new Exception(msg);
             }
 
@@ -529,23 +592,26 @@ $@"Device init info:
                 // Process the data. The following simply retrieves the dataObject 
                 // from the result that carries it. This data object will be used in 
                 // the event an attempt is made to save the data.
-                Console.WriteLine("Getting Data Object...");
+                ConsoleLog.Write("Getting Data Object...");
                 ccdData = ccdResult.GetFirstDataObject();
                 if (ccdData == null)
                 {
                     string sErr = string.Copy("GetFirstDataObject() Failed: Did notGet Data Object");
-                    Console.WriteLine(sErr);
+                    ConsoleLog.Write(sErr);
                     throw new Exception(sErr);
                 }
 
+                ConsoleLog.Write("CCD 事件结果保存开始", new { FileName = _lastSaveFileName });
                 ccdData.Save(_lastSaveFileName);
+                ConsoleLog.Write("CCD 事件结果保存完成", new { FileName = _lastSaveFileName });
 
             }
             catch (Exception ex)
             {
+                ConsoleLog.Error(ex);
                 string sErr = string.Copy("Failed During Acquistion: Get Data Obj Failed");
                 msg = string.Format("{0}\r\n{1}", sErr, ex.Message);
-                Console.WriteLine(sErr);
+                ConsoleLog.Write(sErr);
                 throw new Exception(sErr);
             }
         }
@@ -567,7 +633,7 @@ $@"Device init info:
             }
             catch (Exception ex)
             {
-                ex.ToString();
+                ConsoleLog.Error(ex);
                 timeUnits = "?";
             }
 
@@ -588,7 +654,7 @@ $@"Device init info:
             }
             catch (Exception ex)
             {
-                ex.ToString();
+                ConsoleLog.Error(ex);
                 dVal = 10;
             }
 
@@ -598,6 +664,7 @@ $@"Device init info:
         /// <summary>枚举支持的增益参数。</summary>
         public List<GainParameters> GetGains()
         {
+            ConsoleLog.Write("CCD 枚举Gain开始");
             int token;
             String sName;
 
@@ -622,12 +689,14 @@ $@"Device init info:
                 }
             }
 
+            ConsoleLog.Write("CCD 枚举Gain完成", gainList);
             return gainList;
         }
 
         /// <summary>枚举支持的ADC参数。</summary>
         public List<ADCParameters> GetADCs()
         {
+            ConsoleLog.Write("CCD 枚举ADC开始");
             int token;
             String sName;
             var adcList = new List<ADCParameters>();
@@ -652,6 +721,7 @@ $@"Device init info:
                 }
             }
 
+            ConsoleLog.Write("CCD 枚举ADC完成", adcList);
             return adcList;
         }
     }

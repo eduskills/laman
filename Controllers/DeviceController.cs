@@ -1,3 +1,7 @@
+﻿// @Author : wujianming
+// @Email : wujianming@ustc-csii.cn
+// @Date : 2026-12-14 15:26:04
+// @Description : 设备发现接口及操作异常的控制台日志。
 using RamanSpectrometer.Api.Lib;
 using System;
 using System.Net;
@@ -30,6 +34,7 @@ namespace RamanSpectrometer.Api.Controllers
             }
             catch (Exception ex)
             {
+                ConsoleLog.Error(ex);
                 return Content(HttpStatusCode.InternalServerError, new { Message = ex.Message });
             }
         }
@@ -49,6 +54,7 @@ namespace RamanSpectrometer.Api.Controllers
             }
             catch (Exception ex)
             {
+                ConsoleLog.Error(ex);
                 return Content(HttpStatusCode.InternalServerError, new { Message = ex.Message });
             }
         }
@@ -68,6 +74,7 @@ namespace RamanSpectrometer.Api.Controllers
             }
             catch (Exception ex)
             {
+                ConsoleLog.Error(ex);
                 return Content(HttpStatusCode.InternalServerError, new { Message = ex.Message });
             }
         }

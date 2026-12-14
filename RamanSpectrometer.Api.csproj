@@ -172,6 +172,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="App_Start\AddFileUploadParams.cs" />
+    <Compile Include="App_Start\ConsoleLogFilter.cs" />
     <Compile Include="App_Start\Startup.cs" />
     <Compile Include="App_Start\SwaggerConfig.cs" />
     <Compile Include="Controllers\CCDController.cs" />
@@ -184,6 +185,7 @@
       <DependentUpon>Form1.cs</DependentUpon>
     </Compile>
     <Compile Include="Lib\CCDAcquisition.cs" />
+    <Compile Include="Lib\ConsoleLog.cs" />
     <Compile Include="Lib\CCDDevice.cs" />
     <Compile Include="Lib\CCDDeviceManager.cs" />
     <Compile Include="Lib\CCDDeviceApi.cs" />

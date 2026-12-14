@@ -1,3 +1,7 @@
+﻿// @Author : wujianming
+// @Email : wujianming@ustc-csii.cn
+// @Date : 2026-12-14 15:26:04
+// @Description : 单色仪控制接口及操作异常的控制台日志。
 using RamanSpectrometer.Api.Lib;
 using RamanSpectrometer.Api.Models;
 using System;
@@ -35,6 +39,7 @@ namespace RamanSpectrometer.Api.Controllers
             }
             catch (Exception ex)
             {
+                ConsoleLog.Error(ex);
                 return Content(HttpStatusCode.InternalServerError, new { Message = ex.Message });
             }
         }
@@ -64,6 +69,7 @@ namespace RamanSpectrometer.Api.Controllers
             }
             catch (Exception ex)
             {
+                ConsoleLog.Error(ex);
                 return Content(HttpStatusCode.InternalServerError, new { Message = ex.Message });
             }
         }
@@ -116,6 +122,7 @@ namespace RamanSpectrometer.Api.Controllers
             }
             catch (Exception ex)
             {
+                ConsoleLog.Error(ex);
                 return Content(HttpStatusCode.InternalServerError, new { Message = ex.Message });
             }
         }
@@ -137,6 +144,7 @@ namespace RamanSpectrometer.Api.Controllers
             }
             catch (Exception ex)
             {
+                ConsoleLog.Error(ex);
                 return Content(HttpStatusCode.InternalServerError, new { Message = ex.Message });
             }
         }
@@ -179,6 +187,7 @@ namespace RamanSpectrometer.Api.Controllers
             }
             catch (Exception ex)
             {
+                ConsoleLog.Error(ex);
                 return Content(HttpStatusCode.InternalServerError, new { Message = ex.Message });
             }
         }
@@ -219,6 +228,7 @@ namespace RamanSpectrometer.Api.Controllers
             }
             catch (Exception ex)
             {
+                ConsoleLog.Error(ex);
                 return Content(HttpStatusCode.InternalServerError, new { Message = ex.Message });
             }
         }
@@ -238,6 +248,7 @@ namespace RamanSpectrometer.Api.Controllers
             }
             catch (Exception ex)
             {
+                ConsoleLog.Error(ex);
                 return Content(HttpStatusCode.InternalServerError, new { Message = ex.Message });
             }
         }

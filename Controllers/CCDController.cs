@@ -1,3 +1,7 @@
+﻿// @Author : wujianming
+// @Email : wujianming@ustc-csii.cn
+// @Date : 2026-12-14 15:26:04
+// @Description : CCD控制接口及参数设置、采集保存过程日志。
 using JYCCDLib;
 using JYSYSTEMLIBLib;
 using RamanSpectrometer.Api.Lib;
@@ -58,6 +62,7 @@ namespace RamanSpectrometer.Api.Controllers
             }
             catch (Exception ex)
             {
+                ConsoleLog.Error(ex);
                 return Content(HttpStatusCode.InternalServerError, new { Message = ex.Message });
             }
         }
@@ -82,6 +87,7 @@ namespace RamanSpectrometer.Api.Controllers
             }
             catch (Exception ex)
             {
+                ConsoleLog.Error(ex);
                 return Content(HttpStatusCode.InternalServerError, new { Message = ex.Message });
             }
         }
@@ -108,6 +114,7 @@ namespace RamanSpectrometer.Api.Controllers
             }
             catch (Exception ex)
             {
+                ConsoleLog.Error(ex);
                 return Content(HttpStatusCode.InternalServerError, new { Message = ex.Message });
             }
         }
@@ -143,6 +150,7 @@ namespace RamanSpectrometer.Api.Controllers
             }
             catch (Exception ex)
             {
+                ConsoleLog.Error(ex);
                 return Content(HttpStatusCode.InternalServerError, new { Message = ex.Message });
             }
         }
@@ -230,6 +238,7 @@ namespace RamanSpectrometer.Api.Controllers
             }
             catch (Exception ex)
             {
+                ConsoleLog.Error(ex);
                 return Content(HttpStatusCode.InternalServerError, new { Message = ex.Message });
             }
         }
@@ -285,53 +294,59 @@ namespace RamanSpectrometer.Api.Controllers
                 }
 
                 // Ensure the results directory exists
+                ConsoleLog.Write("CCD 创建结果目录开始", new { ResultsPath });
                 Directory.CreateDirectory(ResultsPath);
+                ConsoleLog.Write("CCD 创建结果目录完成", new { ResultsPath });
                 String filePath = Path.Combine(ResultsPath, request.FileName);
                 _ccdDevice.LastSaveFileName = filePath;
+                ConsoleLog.Write("CCD 设置结果保存路径", new { filePath, request.OpenShutter });
 
                 //System.Threading.Tasks.Task.Run(() =>
                 //{
                 try
                 {
                     _ccdDevice.IsAcquisitionAndSaving = true;
-                    Console.WriteLine("Starting CCD measurement...");
+                    ConsoleLog.Write("Starting CCD measurement...");
                     _ccdDevice.StartAcquisition(request.OpenShutter);
 
-                    Console.WriteLine("Waiting for acquisition to complete...");
+                    ConsoleLog.Write("Waiting for acquisition to complete...");
                     while (!_ccdDevice.IsAcquisitionComplete())
                     {
                         // Wait for the acquisition to complete
                         System.Threading.Thread.Sleep(100);
                     }
 
-                    Console.WriteLine("Acquisition complete, processing result...");
+                    ConsoleLog.Write("Acquisition complete, processing result...");
 
                     var ccdResult = _ccdDevice.GetResult();
-                    Console.WriteLine("Get first data object...");
+                    ConsoleLog.Write("Get first data object...");
                     var ccdData = _ccdDevice.GetDataObject();
                     if (ccdData == null)
                     {
-                        Console.WriteLine("No data object found in the result.");
+                        ConsoleLog.Write("No data object found in the result.");
                         return Ok(new { Success = false, Message = $"No data object found in the result." });
                     }
-                    Console.WriteLine("Saving result to file...");
+                    ConsoleLog.Write("CCD 保存结果开始", new { filePath });
                     ccdData.Save(filePath);
-                    Console.WriteLine($"Saving to {filePath}");
+                    ConsoleLog.Write("CCD 保存结果完成", new { filePath });
                     return Ok(new { Success = true, Message = $"CCD Measurement success, data save to [{filePath}]" });
                 }
                 catch (Exception ex)
                 {
+                    ConsoleLog.Error(ex);
                     // Log the exception
-                    Console.WriteLine($"Measurement failed: {ex.Message}");
+                    ConsoleLog.Write($"Measurement failed: {ex.Message}");
                     return Ok(new { Success = false, Message = $"Measurement failed: {ex.Message}" });
                 }
                 finally
                 {
                     _ccdDevice.IsAcquisitionAndSaving = false;
+                    ConsoleLog.Write("CCD 测量及保存流程结束", new { _ccdDevice.IsConnected, _ccdDevice.IsInitialized, _ccdDevice.IsAcquisitionAndSaving });
                 }
             }
             catch (Exception ex)
             {
+                ConsoleLog.Error(ex);
                 return Content(HttpStatusCode.InternalServerError, new { Message = ex.Message });
             }
         }
@@ -368,6 +383,7 @@ namespace RamanSpectrometer.Api.Controllers
             }
             catch (Exception ex)
             {
+                ConsoleLog.Error(ex);
                 return Content(HttpStatusCode.InternalServerError, new { Message = ex.Message });
             }
         }
@@ -461,6 +477,7 @@ namespace RamanSpectrometer.Api.Controllers
             }
             catch (Exception ex)
             {
+                ConsoleLog.Error(ex);
                 return Content(HttpStatusCode.InternalServerError, new { Message = ex.Message });
             }
         }
